@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ESP32 Control</title>
+<style>
+    body { margin:0; font-family:Arial,sans-serif; background:#121212; color:white; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; min-height:100vh; padding-top:50px; }
+    h1 { margin-bottom:40px; }
+    .toggle { position: relative; width:60px; height:30px; background:#333; border-radius:15px; margin:20px; cursor:pointer; transition:0.3s; }
+    .toggle-circle { position:absolute; top:3px; left:3px; width:24px; height:24px; background:#fff; border-radius:50%; transition:0.3s; }
+    .toggle.active { background:#0a84ff; }
+    .toggle.active .toggle-circle { left:33px; }
+    .controls { display:flex; flex-direction:column; align-items:center; }
+    .slider-container { margin:20px; width:80%; }
+    .slider-container input { width:100%; }
+    .label { margin-bottom:5px; font-size:16px; }
+    button { margin:10px; padding:10px 20px; border:none; border-radius:5px; background:#0a84ff; color:white; font-size:16px; cursor:pointer; }
+    button.active { background:#ff3b30; }
+</style>
+</head>
+<body>
+<h1>ESP32 Control</h1>
+<div class="controls">
+    <div>
+        <div class="label">1LED</div>
+        <div class="toggle" id="led1"><div class="toggle-circle"></div></div>
+    </div>
+    <div>
+        <div class="label">2LED</div>
+        <div class="toggle" id="led2"><div class="toggle-circle"></div></div>
+    </div>
+    <div class="slider-container">
+        <div class="label">Servo Angle: <span id="servoVal">90</span>°</div>
+        <input type="range" id="servo" min="0" max="180" value="90">
+    </div>
+    <div>
+        <button id="lock">Lock Mode</button>
+    </div>
+    <div class="slider-container">
+        <div class="label">Speed: <span id="speedVal">50</span></div>
+        <input type="range" id="speed" min="1" max="100" value="50">
+    </div>
+</div>
+
+<script>
+let led1 = 0, led2 = 0, servo_pos = 90, speed = 50, lock = false;
+const serverUrl = "http://YOUR_PC_IP:3000/api/control"; // <- замени на локальный/публичный IP твоего сервера
+
+const led1Toggle = document.getElementById("led1");
+const led2Toggle = document.getElementById("led2");
+const servoSlider = document.getElementById("servo");
+const servoVal = document.getElementById("servoVal");
+const lockBtn = document.getElementById("lock");
+const speedSlider = document.getElementById("speed");
+const speedVal = document.getElementById("speedVal");
+
+function sendCommand() {
+    fetch(serverUrl, {
+        method:"POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({led1, led2, servo_pos, speed, lock})
+    }).catch(e=>console.log("Ошибка:",e));
+}
+
+// LED1
+led1Toggle.addEventListener("click",()=>{
+    led1 = led1?0:1;
+    led1Toggle.classList.toggle("active");
+    sendCommand();
+});
+
+// LED2
+led2Toggle.addEventListener("click",()=>{
+    led2 = led2?0:1;
+    led2Toggle.classList.toggle("active");
+    sendCommand();
+});
+
+// Servo
+let returning = false;
+servoSlider.addEventListener("input",()=>{
+    servo_pos = parseInt(servoSlider.value);
+    servoVal.textContent = servo_pos;
+    sendCommand();
+});
+
+servoSlider.addEventListener("change",()=>{
+    if(!lock){
+        returning = true;
+        const interval = setInterval(()=>{
+            let diff = 90 - servo_pos;
+            if(Math.abs(diff)<1){
+                servo_pos=90;
+                servoSlider.value=90;
+                servoVal.textContent=servo_pos;
+                sendCommand();
+                clearInterval(interval);
+                returning=false;
+            } else {
+                servo_pos += diff*speed/100;
+                servoSlider.value=Math.round(servo_pos);
+                servoVal.textContent=Math.round(servo_pos);
+                sendCommand();
+            }
+        },50);
+    }
+});
+
+// Lock
+lockBtn.addEventListener("click",()=>{
+    lock = !lock;
+    lockBtn.classList.toggle("active");
+    sendCommand();
+});
+
+// Speed
+speedSlider.addEventListener("input",()=>{
+    speed = parseInt(speedSlider.value);
+    speedVal.textContent = speed;
+    sendCommand();
+});
+</script>
+</body>
+</html>
